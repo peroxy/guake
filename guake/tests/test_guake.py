@@ -7,7 +7,11 @@ import time
 
 from pathlib import Path
 
+import gi
 import pytest
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk
 
 import guake.guake_app
 
@@ -29,6 +33,22 @@ def g(mocker, fs):
 
 
 # Accel Test
+
+
+def test_ctrl_x_clears_current_terminal(mocker, g):
+    g.add_tab()
+    notebook = g.get_notebook()
+    active = notebook.get_current_terminal()
+    inactive = notebook.get_terminals_for_page(0)[0]
+    clear_active = mocker.patch.object(active, "clear_screen")
+    clear_inactive = mocker.patch.object(inactive, "clear_screen")
+    event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+    event.keyval = Gdk.KEY_x
+    event.state = Gdk.ModifierType.CONTROL_MASK
+
+    assert active.emit("key-press-event", event)
+    clear_active.assert_called_once_with()
+    clear_inactive.assert_not_called()
 
 
 def test_accel_search_terminal(g):

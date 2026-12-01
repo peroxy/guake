@@ -95,6 +95,7 @@ HOTKEYS = [
                 "label": _("Toggle Hide on Lose Focus"),
             },
             {"key": "quit", "label": _("Quit")},
+            {"key": "clear-terminal", "label": _("Clear terminal")},
             {"key": "reset-terminal", "label": _("Reset terminal")},
             {"key": "search-terminal", "label": _("Search terminal")},
         ],

@@ -103,6 +103,7 @@ class Keybindings:
             ("switch-tab9", self.guake.gen_accel_switch_tabN(8)),
             ("switch-tab10", self.guake.gen_accel_switch_tabN(9)),
             ("switch-tab-last", self.guake.accel_switch_tab_last),
+            ("clear-terminal", self.guake.accel_clear_terminal),
             ("reset-terminal", self.guake.accel_reset_terminal),
             (
                 "split-tab-vertical",

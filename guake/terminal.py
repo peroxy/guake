@@ -247,6 +247,21 @@ class GuakeTerminal(Vte.Terminal):
         else:
             super().feed_child(resolved_cmdline, len(resolved_cmdline))
 
+    def clear_screen(self):
+        # Match xterm-256color's clear command: home, erase display, erase scrollback.
+        self.feed(b"\x1b[H\x1b[2J\x1b[3J")
+
+        pty = self.get_pty()
+        if pty is None:
+            return
+        try:
+            foreground_pid = os.tcgetpgrp(pty.get_fd())
+        except OSError:
+            return
+        if foreground_pid == self.pid:
+            # Ctrl+L redraws the prompt and any partially typed command.
+            self.feed_child("\x0c")
+
     def execute_command(self, command):
         if command[-1] != "\n":
             command += "\n"

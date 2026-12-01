@@ -583,6 +583,11 @@
             <summary>Toggle hide on lose focus.</summary>
             <description>Toggle whether guake will hide when it loses focus.</description>
         </key>
+        <key name="clear-terminal" type="s">
+            <default>'&lt;Control&gt;x'</default>
+            <summary>Clear terminal.</summary>
+            <description>Clear the screen and scrollback of the currently focused terminal.</description>
+        </key>
         <key name="reset-terminal" type="s">
             <default>''</default>
             <summary>Reset</summary>

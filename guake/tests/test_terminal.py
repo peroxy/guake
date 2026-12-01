@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import gi
+import pytest
 
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -82,6 +83,22 @@ def test_build_shell_argv_can_force_user_shell(monkeypatch, tmp_path):
     )
 
     assert argv == ["/bin/zsh", "--login"]
+
+
+@pytest.mark.parametrize("foreground_pid", [123, 456])
+def test_clear_screen_redraws_only_the_foreground_shell(mocker, foreground_pid):
+    terminal = mocker.Mock(pid=123)
+    terminal.get_pty.return_value.get_fd.return_value = 10
+    get_foreground = mocker.patch("guake.terminal.os.tcgetpgrp", return_value=foreground_pid)
+
+    GuakeTerminal.clear_screen(terminal)
+
+    terminal.feed.assert_called_once_with(b"\x1b[H\x1b[2J\x1b[3J")
+    get_foreground.assert_called_once_with(10)
+    if foreground_pid == terminal.pid:
+        terminal.feed_child.assert_called_once_with("\x0c")
+    else:
+        terminal.feed_child.assert_not_called()
 
 
 def test_ctrl_backspace_sends_backward_word_delete():

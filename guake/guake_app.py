@@ -935,6 +935,12 @@ class Guake(SimpleGladeApp):
             log.info("Quitting Guake")
             Gtk.main_quit()
 
+    def accel_clear_terminal(self, *args):
+        terminal = self.get_notebook().get_current_terminal()
+        if terminal is not None:
+            terminal.clear_screen()
+        return True
+
     def accel_reset_terminal(self, *args):
         # TODO KEYBINDINGS ONLY
         """Callback to reset and clean the terminal"""
