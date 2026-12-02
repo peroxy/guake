@@ -19,11 +19,14 @@ Boston, MA 02110-1301 USA
 """
 
 from guake.about import AboutDialog
+from guake.boxes import DualTerminalBox
 from guake.boxes import RootTerminalBox
 from guake.boxes import TabLabelEventBox
 from guake.boxes import TerminalBox
+from guake.boxes import split_terminal_box
 from guake.callbacks import MenuHideCallback
 from guake.callbacks import NotebookScrollCallback
+from guake.detached import DetachedTerminalWindow
 from guake.dialogs import PromptQuitDialog
 from guake.globals import PROMPT_ALWAYS
 from guake.globals import PROMPT_PROCESSES
@@ -31,7 +34,7 @@ from guake.menus import mk_notebook_context_menu
 from guake.prefs import PrefsDialog
 from guake.utils import HidePrevention
 from guake.utils import gdk_is_x11_display
-from guake.utils import get_process_name
+from guake.utils import get_foreground_processes
 from guake.utils import save_tabs_when_changed
 
 import gi
@@ -47,7 +50,6 @@ from gi.repository import Wnck
 from guake.terminal import GuakeTerminal
 
 import logging
-import posix
 
 log = logging.getLogger(__name__)
 
@@ -316,30 +318,10 @@ class TerminalNotebook(Gtk.Notebook):
         return terminals
 
     def get_running_fg_processes(self):
-        processes = []
-        for page in self.iter_pages():
-            processes += self.get_running_fg_processes_page(page)
-        return processes
+        return get_foreground_processes(self.iter_terminals())
 
     def get_running_fg_processes_page(self, page):
-        processes = []
-        for terminal in page.get_terminals():
-            pty = terminal.get_pty()
-            if not pty:
-                continue
-            fdpty = pty.get_fd()
-            term_pid = terminal.pid
-            try:
-                fgpid = posix.tcgetpgrp(fdpty)
-                log.debug("found running pid: %s", fgpid)
-                if fgpid not in (-1, term_pid):
-                    processes.append((fgpid, get_process_name(fgpid)))
-            except OSError:
-                log.debug(
-                    "Cannot retrieve any pid from terminal %s, looks like it is already dead",
-                    terminal,
-                )
-        return processes
+        return get_foreground_processes(page.iter_terminals())
 
     def has_page(self):
         return self.get_n_pages() > 0
@@ -401,6 +383,70 @@ class TerminalNotebook(Gtk.Notebook):
         self.hide_tabbar_if_one_tab()
         self.emit("page-deleted")
         self.schedule_tabbar_alignment_update()
+
+    def detach_pane(self, pane):
+        if pane is None or pane.get_toplevel() is not self.guake.window:
+            return
+        page = pane.get_root_box()
+        window = DetachedTerminalWindow(pane)
+        parent = pane.get_parent()
+        if parent is page:
+            page.detach_child(pane, window)
+            self.last_terminal_focused = None
+            self.remove_page(self.page_num(page))
+        else:
+            parent.remove_pane(pane, window)
+            survivor = page.last_terminal_focused
+            self.guake.on_terminal_title_changed(survivor, survivor)
+
+        windows = self.guake.notebook_manager.detached_windows
+        windows.add(window)
+        window.connect("destroy", windows.discard)
+        if self.guake.settings.general.get_boolean("window-ontop"):
+            self.guake.hide()
+        window.show()
+        window.present()
+        pane.terminal.grab_focus()
+        return window
+
+    @save_tabs_when_changed
+    def attach_pane(self, window, page):
+        if page is not None:
+            index = self.page_num(page)
+            if index < 0:
+                return
+            self.set_current_page(index)
+        if self.guake.hidden:
+            self.guake.show()
+        else:
+            self.guake.window.present()
+
+        pane = window.get_child()
+        if pane is None:
+            return
+        if page is None:
+            page, index, _term = self.new_page(empty=True, use_user_shell=window.use_user_shell)
+            window.remove(pane)
+            page.replace_child(page.get_child(), pane)
+            title = window.custom_title or self.guake.compute_tab_title(pane.terminal)
+            self.rename_page(index, title, bool(window.custom_title))
+        else:
+            index = self.page_num(page)
+            if index < 0:
+                return
+            terminals = page.get_terminals()
+            if not terminals:
+                return
+            target = page.last_terminal_focused
+            if target not in terminals:
+                target = terminals[0]
+            window.remove(pane)
+            split_terminal_box(target.get_parent(), pane, DualTerminalBox.ORIENT_H)
+        window.destroy()
+        self.set_current_page(index)
+        page.set_last_terminal_focused(pane.terminal)
+        pane.terminal.grab_focus()
+        self.guake.on_terminal_title_changed(pane.terminal, pane.terminal)
 
     def delete_page_by_label(self, label, kill=True, prompt=0):
         self.delete_page(self.find_tab_index_by_label(label), kill, prompt)
@@ -611,6 +657,7 @@ class NotebookManager(GObject.Object):
             )
         self.current_notebook = 0
         self.notebooks = {}
+        self.detached_windows = set()
         self.window = window
         self.notebook_parent = notebook_parent
         self.terminal_spawned_cb = terminal_spawned_cb
@@ -677,6 +724,8 @@ class NotebookManager(GObject.Object):
     def iter_terminals(self):
         for k in self.notebooks:
             yield from self.notebooks[k].iter_terminals()
+        for window in self.detached_windows:
+            yield from window.get_child().iter_terminals()
 
     def get_terminal_by_uuid(self, terminal_uuid):
         for t in self.iter_terminals():
@@ -702,7 +751,4 @@ class NotebookManager(GObject.Object):
         return len(self.notebooks.keys())
 
     def get_running_fg_processes(self):
-        processes = []
-        for k in self.notebooks:
-            processes += self.notebooks[k].get_running_fg_processes()
-        return processes
+        return get_foreground_processes(self.iter_terminals())

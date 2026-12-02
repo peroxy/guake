@@ -112,6 +112,7 @@ def test_terminal_context_menu_contains_pane_move_items(monkeypatch):
         if isinstance(item, FakeMenuItem)
     }
 
+    assert items_by_label["Detach Pane"].connections == [("activate", callbacks.on_detach_pane)]
     assert items_by_label["Move pane up"].connections == [
         ("activate", callbacks.on_move_pane_up)
     ]

@@ -30,6 +30,7 @@ from gi.repository import Gtk
 
 from guake import notifier
 from guake.common import pixmapfile
+from guake.detached import DetachedTerminalWindow
 from guake.split_utils import FocusMover
 from guake.split_utils import PaneMover
 from guake.split_utils import SplitMover
@@ -288,7 +289,7 @@ class Keybindings:
         elif key == "show-focus" and not self.guake.hotkeys.bind(value, self.guake.show_focus):
             log.warning("can't bind show-focus key")
 
-    def activate(self, window, event):
+    def activate(self, terminal, event):
         """If keystroke matches a key binding, activate keybinding. Otherwise, allow
         keystroke to pass through."""
         key = event.keyval
@@ -315,9 +316,13 @@ class Keybindings:
 
         mask = mod & self._masks
 
-        func = self._lookup[mask].get(key, None)
-        if func:
-            func()
+        shortcut = self._lookup[mask].get(key)
+        if shortcut:
+            binding, action = shortcut
+            window = terminal.get_toplevel()
+            if isinstance(window, DetachedTerminalWindow):
+                return window.activate_shortcut(binding)
+            action()
             return True
 
         return False
@@ -342,5 +347,5 @@ class Keybindings:
                 self.guake.settings.keybindingsLocal.get_string(binding)
             )
             if key > 0:
-                self._lookup[mask][key] = action
+                self._lookup[mask][key] = (binding, action)
                 self._masks |= mask

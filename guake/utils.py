@@ -527,6 +527,27 @@ class BackgroundImageManager:
         cr.restore()
 
 
+def get_foreground_processes(terminals):
+    processes = []
+    for terminal in terminals:
+        pty = terminal.get_pty()
+        if not pty:
+            continue
+        fdpty = pty.get_fd()
+        term_pid = terminal.pid
+        try:
+            fgpid = os.tcgetpgrp(fdpty)
+            log.debug("found running pid: %s", fgpid)
+            if fgpid not in (-1, term_pid):
+                processes.append((fgpid, get_process_name(fgpid)))
+        except OSError:
+            log.debug(
+                "Cannot retrieve any pid from terminal %s, looks like it is already dead",
+                terminal,
+            )
+    return processes
+
+
 def get_process_name(pid):
     stat_file = f"/proc/{pid}/stat"
     try:

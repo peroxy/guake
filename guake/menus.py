@@ -4,6 +4,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
 from guake.customcommands import CustomCommands
+from guake.detached import DetachedTerminalWindow
 
 import logging
 
@@ -97,35 +98,12 @@ def mk_terminal_context_menu(terminal, window, settings, callback_object):
     mi.connect("activate", callback_object.on_toggle_fullscreen)
     menu.add(mi)
     menu.add(Gtk.SeparatorMenuItem())
-    mi = Gtk.MenuItem(_("Split ―"))
-    mi.connect("activate", callback_object.on_split_horizontal)
-    menu.add(mi)
-    mi = Gtk.MenuItem(_("Split |"))
-    mi.connect("activate", callback_object.on_split_vertical)
-    menu.add(mi)
-    menu.add(Gtk.SeparatorMenuItem())
-    mi = Gtk.MenuItem(_("Move pane up"))
-    mi.connect("activate", callback_object.on_move_pane_up)
-    menu.add(mi)
-    mi = Gtk.MenuItem(_("Move pane down"))
-    mi.connect("activate", callback_object.on_move_pane_down)
-    menu.add(mi)
-    mi = Gtk.MenuItem(_("Move pane left"))
-    mi.connect("activate", callback_object.on_move_pane_left)
-    menu.add(mi)
-    mi = Gtk.MenuItem(_("Move pane right"))
-    mi.connect("activate", callback_object.on_move_pane_right)
-    menu.add(mi)
-    swap_tabs = callback_object.get_swap_pane_tabs()
-    if swap_tabs:
-        mi = Gtk.MenuItem(_("Swap pane with tab"))
-        submenu = Gtk.Menu()
-        for page_num, tab_name in swap_tabs:
-            tab_item = Gtk.MenuItem(f"{page_num + 1}. {tab_name}")
-            tab_item.connect("activate", callback_object.on_swap_pane_with_tab, page_num)
-            submenu.add(tab_item)
-        mi.set_submenu(submenu)
+    if isinstance(window, DetachedTerminalWindow):
+        mi = Gtk.MenuItem(_("Attach to Tab"))
+        mi.set_submenu(window.attach_menu())
         menu.add(mi)
+    else:
+        add_pane_menu_items(menu, callback_object)
     menu.add(Gtk.SeparatorMenuItem())
     mi = Gtk.MenuItem(_("Close terminal"))
     mi.connect("activate", callback_object.on_close_terminal)
@@ -204,12 +182,48 @@ def mk_terminal_context_menu(terminal, window, settings, callback_object):
     mi.set_use_stock(True)
     mi.connect("activate", callback_object.on_show_about)
     menu.add(mi)
-    menu.add(Gtk.SeparatorMenuItem())
-    mi = Gtk.ImageMenuItem(_("Quit"))
-    mi.connect("activate", callback_object.on_quit)
-    menu.add(mi)
+    if not isinstance(window, DetachedTerminalWindow):
+        menu.add(Gtk.SeparatorMenuItem())
+        mi = Gtk.ImageMenuItem(_("Quit"))
+        mi.connect("activate", callback_object.on_quit)
+        menu.add(mi)
     menu.show_all()
     return menu
+
+
+def add_pane_menu_items(menu, callback_object):
+    mi = Gtk.MenuItem(_("Split ―"))
+    mi.connect("activate", callback_object.on_split_horizontal)
+    menu.add(mi)
+    mi = Gtk.MenuItem(_("Split |"))
+    mi.connect("activate", callback_object.on_split_vertical)
+    menu.add(mi)
+    menu.add(Gtk.SeparatorMenuItem())
+    mi = Gtk.MenuItem(_("Move pane up"))
+    mi.connect("activate", callback_object.on_move_pane_up)
+    menu.add(mi)
+    mi = Gtk.MenuItem(_("Move pane down"))
+    mi.connect("activate", callback_object.on_move_pane_down)
+    menu.add(mi)
+    mi = Gtk.MenuItem(_("Move pane left"))
+    mi.connect("activate", callback_object.on_move_pane_left)
+    menu.add(mi)
+    mi = Gtk.MenuItem(_("Move pane right"))
+    mi.connect("activate", callback_object.on_move_pane_right)
+    menu.add(mi)
+    swap_tabs = callback_object.get_swap_pane_tabs()
+    if swap_tabs:
+        mi = Gtk.MenuItem(_("Swap pane with tab"))
+        submenu = Gtk.Menu()
+        for page_num, tab_name in swap_tabs:
+            tab_item = Gtk.MenuItem(f"{page_num + 1}. {tab_name}")
+            tab_item.connect("activate", callback_object.on_swap_pane_with_tab, page_num)
+            submenu.add(tab_item)
+        mi.set_submenu(submenu)
+        menu.add(mi)
+    mi = Gtk.MenuItem(_("Detach Pane"))
+    mi.connect("activate", callback_object.on_detach_pane)
+    menu.add(mi)
 
 
 def get_current_selection(terminal, window):

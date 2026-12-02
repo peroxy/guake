@@ -51,6 +51,7 @@ from guake import vte_version
 from guake.about import AboutDialog
 from guake.common import gladefile
 from guake.common import pixmapfile
+from guake.detached import DetachedTerminalWindow
 from guake.dialogs import PromptQuitDialog
 from guake.globals import MAX_TRANSPARENCY
 from guake.globals import NAME
@@ -367,7 +368,7 @@ class Guake(SimpleGladeApp):
         font_color = self.get_fgcolor()
         palette_list = self._load_palette()
 
-        terminals = self.get_notebook().iter_terminals()
+        terminals = self.notebook_manager.iter_terminals()
         if terminal_uuid:
             terminals = [t for t in terminals if t.uuid == terminal_uuid]
 
@@ -1191,6 +1192,11 @@ class Guake(SimpleGladeApp):
     def on_terminal_title_changed(self, vte, term):
         # box must be a page
         if not term.get_parent():
+            return
+
+        window = term.get_toplevel()
+        if isinstance(window, DetachedTerminalWindow):
+            window.set_title(window.custom_title or self.compute_tab_title(vte))
             return
 
         # Check if terminal directory has changed

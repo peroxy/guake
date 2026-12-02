@@ -24,6 +24,12 @@ Advanced Tab Support
 Guake has several modes available to manage tab. You can let guake automatically rename the tab
 or give you own name.
 
+Right-click a terminal and select **Detach Pane** to move its running session into a
+desktop window. You can move and resize the window or hide the Guake dropdown while the
+pane stays visible. To bring it back, right-click the detached terminal and select
+**Attach to Tab**. Choose a tab to place the pane beside its last focused terminal,
+or choose **New Tab** to give the pane its own tab.
+
 Color Palettes
 ==============
 

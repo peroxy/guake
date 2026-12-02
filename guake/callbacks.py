@@ -5,6 +5,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
 from gi.repository import Gtk
 from guake.about import AboutDialog
+from guake.detached import DetachedTerminalWindow
 from guake.dialogs import SaveTerminalDialog
 from guake.globals import ENGINES
 from guake.prefs import PrefsDialog
@@ -34,7 +35,10 @@ class TerminalContextMenuCallbacks:
         self.terminal.paste_clipboard()
 
     def on_toggle_fullscreen(self, *args):
-        FullscreenManager(self.settings, self.window).toggle()
+        if isinstance(self.window, DetachedTerminalWindow):
+            self.window.toggle_fullscreen()
+        else:
+            FullscreenManager(self.settings, self.window).toggle()
 
     def on_save_to_file(self, *args):
         SaveTerminalDialog(self.terminal, self.window).run()
@@ -127,8 +131,14 @@ class TerminalContextMenuCallbacks:
 
         TabPaneMover(self.notebook).move_to_tab(self.terminal, page_num)
 
+    def on_detach_pane(self, *args):
+        self.notebook.detach_pane(self.terminal.get_parent())
+
     def on_close_terminal(self, *args):
-        self.terminal.kill()
+        if isinstance(self.window, DetachedTerminalWindow):
+            self.window.close()
+        else:
+            self.terminal.kill()
 
 
 class NotebookScrollCallback:

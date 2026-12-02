@@ -14,6 +14,7 @@ from gi.repository import Vte
 
 from guake.callbacks import MenuHideCallback
 from guake.callbacks import TerminalContextMenuCallbacks
+from guake.detached import DetachedTerminalWindow
 from guake.dialogs import PromptResetColorsDialog
 from guake.dialogs import RenameDialog
 from guake.globals import PCRE2_MULTILINE
@@ -526,7 +527,6 @@ class TerminalBox(Gtk.Box, TerminalHolder):
 
     def split_no_save(self, orientation, split_percentage: int = 50):
         notebook = self.get_notebook()
-        parent = self.get_parent()  # RootTerminalBox
         use_user_shell = getattr(self.get_root_box(), "use_user_shell", False)
 
         if orientation == DualTerminalBox.ORIENT_H:
@@ -537,13 +537,7 @@ class TerminalBox(Gtk.Box, TerminalHolder):
         terminal_box = TerminalBox()
         terminal = notebook.terminal_spawn(use_user_shell=use_user_shell)
         terminal_box.set_terminal(terminal)
-        dual_terminal_box = DualTerminalBox(orientation)
-        dual_terminal_box.set_position(position)
-        parent.replace_child(self, dual_terminal_box)
-        dual_terminal_box.set_child_first(self)
-        dual_terminal_box.set_child_second(terminal_box)
-        terminal_box.show()
-        dual_terminal_box.show()
+        dual_terminal_box = split_terminal_box(self, terminal_box, orientation, position)
         if self.terminal is not None:
             # preserve font and font_scale in the new terminal
             terminal.set_font(self.terminal.font)
@@ -571,12 +565,13 @@ class TerminalBox(Gtk.Box, TerminalHolder):
         print('Can\'t do, have no "child"')
 
     def on_terminal_focus(self, *args):
-        self.get_root_box().set_last_terminal_focused(self.terminal)
+        if not isinstance(self.get_toplevel(), DetachedTerminalWindow):
+            self.get_root_box().set_last_terminal_focused(self.terminal)
 
     def on_terminal_exited(self, terminal, status):
-        if not self.get_parent():
-            return
-        self.get_parent().remove_dead_child(self)
+        parent = self.get_parent()
+        if parent:
+            parent.remove_dead_child(self)
 
     def on_button_press(self, target, event, user_data):
         if event.button == 3:
@@ -587,19 +582,17 @@ class TerminalBox(Gtk.Box, TerminalHolder):
             ):
                 return True
 
+            window = self.get_toplevel()
+            notebook = self.get_notebook()
+            settings = notebook.guake.settings
             menu = mk_terminal_context_menu(
                 self.terminal,
-                self.get_window(),
-                self.get_settings(),
-                TerminalContextMenuCallbacks(
-                    self.terminal,
-                    self.get_window(),
-                    self.get_settings(),
-                    self.get_root_box().get_notebook(),
-                ),
+                window,
+                settings,
+                TerminalContextMenuCallbacks(self.terminal, window, settings, notebook),
             )
-            menu.connect("hide", MenuHideCallback(self.get_window()).on_hide)
-            HidePrevention(self.get_window()).prevent()
+            menu.connect("hide", MenuHideCallback(window).on_hide)
+            HidePrevention(window).prevent()
             try:
                 menu.popup_at_pointer(event)
             except AttributeError:
@@ -697,20 +690,30 @@ class DualTerminalBox(Gtk.Paned, TerminalHolder):
         else:
             box.get_terminal().grab_focus()
 
-    @save_tabs_when_changed
     def remove_dead_child(self, child):
-        if self.get_child1() is child:
-            living_child = self.get_child2()
-            self.remove(living_child)
-            self.get_parent().replace_child(self, living_child)
-            self.grab_box_terminal_focus(living_child)
-        elif self.get_child2() is child:
-            living_child = self.get_child1()
-            self.remove(living_child)
-            self.get_parent().replace_child(self, living_child)
-            self.grab_box_terminal_focus(living_child)
-        else:
-            print("I have never seen this widget!")
+        self.remove_pane(child)
+
+    @save_tabs_when_changed
+    def remove_pane(self, child, destination=None):
+        position = self.get_child_position(child)
+        sibling = self.get_child2() if position == 1 else self.get_child1()
+        if destination is not None:
+            child.reparent(destination)
+        self.remove(sibling)
+        self.get_parent().replace_child(self, sibling)
+        self.grab_box_terminal_focus(sibling)
+
+
+def split_terminal_box(pane, new_pane, orientation, position=None):
+    split = DualTerminalBox(orientation)
+    if position is not None:
+        split.set_position(position)
+    pane.get_parent().replace_child(pane, split)
+    split.set_child_first(pane)
+    split.set_child_second(new_pane)
+    new_pane.show()
+    split.show()
+    return split
 
 
 @save_tabs_when_changed

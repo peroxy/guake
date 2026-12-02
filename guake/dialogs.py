@@ -40,7 +40,7 @@ class RenameDialog(Gtk.Dialog):
 class PromptQuitDialog(Gtk.MessageDialog):
     """Prompts the user whether to quit/close a tab."""
 
-    def __init__(self, parent, procs, tabs, notebooks):
+    def __init__(self, parent, procs, tabs, notebooks, closing_pane=False):
         super().__init__(
             parent,
             Gtk.DialogFlags.MODAL | Gtk.DialogFlags.DESTROY_WITH_PARENT,
@@ -49,7 +49,11 @@ class PromptQuitDialog(Gtk.MessageDialog):
         )
 
         if tabs == -1:
-            primary_msg = _("Do you want to close the tab?")
+            primary_msg = (
+                _("Do you want to close the pane?")
+                if closing_pane
+                else _("Do you want to close the tab?")
+            )
             tab_str = ""
             notebooks_str = ""
         else:

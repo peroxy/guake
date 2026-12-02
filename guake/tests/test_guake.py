@@ -261,3 +261,98 @@ def test_guake_compute_tab_title(mocker, g, fs):
     # Avoid loading the guake.yml
     mocker.patch.object(g.settings.general, "get_boolean", return_value=False)
     assert g.compute_tab_title(vte) == "Terminal"
+
+
+def test_detach_nested_pane_and_attach_to_reordered_tab(g, mocker):
+    notebook = g.get_notebook()
+    g.show()
+    source = notebook.get_nth_page(0)
+    split = source.get_child().split_v_no_save()
+    sibling = split.get_child1()
+    nested = split.get_child2().split_h_no_save()
+    pane = nested.get_child1()
+    remaining = nested.get_child2()
+    terminal = pane.terminal
+    pty = terminal.get_pty()
+    dest, _, resident = notebook.new_page_with_focus(label="Work", user_set=True)
+    notebook.set_current_page(0)
+    pane.terminal.grab_focus()
+
+    window = notebook.detach_pane(pane)
+    assert window.get_decorated() and window.get_resizable()
+    assert window.get_transient_for() is None
+    assert window.get_child() is pane
+    assert source.get_child() is split
+    assert split.get_child1() is sibling and split.get_child2() is remaining
+    assert notebook.get_current_terminal() is remaining.terminal
+    assert terminal not in notebook.get_terminals()
+    assert g.notebook_manager.get_terminal_by_uuid(terminal.uuid) is terminal
+
+    clear = mocker.patch.object(terminal, "clear_screen")
+    event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+    event.keyval = Gdk.KEY_x
+    event.state = Gdk.ModifierType.CONTROL_MASK
+    assert terminal.emit("key-press-event", event)
+    clear.assert_called_once_with()
+    assert notebook.get_current_terminal() is remaining.terminal
+
+    g.hide()
+    assert window.get_visible()
+    menu = window.attach_menu()
+    dest_item = next(item for item in menu.get_children() if item.get_label() == "2. Work")
+    notebook.reorder_child(dest, 0)
+    dest_item.activate()
+
+    assert dest.get_terminals() == [resident, terminal]
+    assert terminal.get_pty() == pty
+    assert terminal.get_toplevel() is g.window
+    assert notebook.get_current_terminal() is terminal
+    assert notebook.get_nth_page(notebook.get_current_page()) is dest
+    assert not g.notebook_manager.detached_windows
+
+
+def test_detach_last_pane_and_attach_to_new_tab(g):
+    notebook = g.get_notebook()
+    source = notebook.get_nth_page(0)
+    notebook.rename_page(0, "Build", user_set=True)
+    source.use_user_shell = True
+    pane = source.get_child()
+    window = notebook.detach_pane(pane)
+    assert notebook.page_num(source) == -1
+    assert notebook.get_n_pages() == 1
+    assert notebook.get_current_terminal() is not pane.terminal
+
+    menu = window.attach_menu()
+    item = menu.get_children()[-1]
+    assert item.get_label() == "New Tab"
+    item.activate()
+
+    assert notebook.get_n_pages() == 2
+    page = notebook.get_nth_page(notebook.get_current_page())
+    assert page.get_terminals() == [pane.terminal]
+    assert notebook.get_tab_text_page(page) == "Build"
+    assert page.use_user_shell and page.custom_label_set
+
+
+def test_detached_window_survives_closed_target_and_honors_close_prompt(g, mocker):
+    notebook = g.get_notebook()
+    destination = notebook.get_nth_page(0)
+    notebook.rename_page(0, "Work", user_set=True)
+    _, _, terminal = notebook.new_page_with_focus()
+    window = notebook.detach_pane(terminal.get_parent())
+    menu = window.attach_menu()
+    item = menu.get_children()[0]
+    assert item.get_label() == "1. Work"
+    notebook.delete_page(notebook.page_num(destination))
+    item.activate()
+    assert terminal.get_toplevel() is window
+
+    mocker.patch.object(g.settings.general, "get_int", return_value=2)
+    dialog = mocker.patch("guake.detached.PromptQuitDialog")
+    kill = mocker.patch.object(terminal, "kill")
+    dialog.return_value.close_tab.return_value = False
+    assert window.on_delete()
+    kill.assert_not_called()
+    terminal.emit("child-exited", 0)
+    assert window not in g.notebook_manager.detached_windows
+    assert notebook.get_n_pages() == 1
