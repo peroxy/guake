@@ -103,6 +103,9 @@ WORD_DELETE_DISALLOWED_MODIFIERS = (
 )
 
 
+SUBMIT_DELAY_MS = 300
+
+
 def build_shell_argv(general_settings, use_user_shell=False):
     argv = []
     user_shell = general_settings.get_string("default-shell")
@@ -266,6 +269,38 @@ class GuakeTerminal(Vte.Terminal):
         if command[-1] != "\n":
             command += "\n"
         self.feed_child(command)
+
+    def get_foreground_pid(self):
+        pty = self.get_pty()
+        if pty is None:
+            return -1
+        try:
+            return os.tcgetpgrp(pty.get_fd())
+        except OSError:
+            return -1
+
+    def get_screen_text(self):
+        # The visible range goes stale while the tab is hidden, the cursor does not.
+        _, row = self.get_cursor_position()
+        rows = self.get_row_count()
+        text, _ = self.get_text_range_format(
+            Vte.Format.TEXT, max(0, row - rows + 1), 0, row + rows, self.get_column_count()
+        )
+        return text or ""
+
+    def submit_text(self, text, foreground_pid):
+        """Paste `text' and press Enter, only while `foreground_pid' owns the terminal."""
+        if self.get_foreground_pid() != foreground_pid:
+            return False
+        self.paste_text(text)
+        # Terminal apps treat an Enter that arrives together with a paste as part of the paste.
+        GLib.timeout_add(SUBMIT_DELAY_MS, self._press_enter, foreground_pid)
+        return True
+
+    def _press_enter(self, foreground_pid):
+        if self.get_foreground_pid() == foreground_pid:
+            self.feed_child("\r")
+        return GLib.SOURCE_REMOVE
 
     def copy_clipboard(self):
         if self.get_has_selection():

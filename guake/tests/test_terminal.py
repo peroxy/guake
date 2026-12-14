@@ -101,6 +101,46 @@ def test_clear_screen_redraws_only_the_foreground_shell(mocker, foreground_pid):
         terminal.feed_child.assert_not_called()
 
 
+def test_submit_text_pastes_then_presses_enter(mocker):
+    terminal = mocker.Mock()
+    terminal.get_foreground_pid.return_value = 123
+    timeout_add = mocker.patch("guake.terminal.GLib.timeout_add")
+
+    assert GuakeTerminal.submit_text(terminal, "first\nsecond", 123)
+
+    terminal.paste_text.assert_called_once_with("first\nsecond")
+    terminal.feed_child.assert_not_called()
+    timeout_add.assert_called_once_with(guake.terminal.SUBMIT_DELAY_MS, terminal._press_enter, 123)
+    assert GuakeTerminal._press_enter(terminal, 123) is False
+    terminal.feed_child.assert_called_once_with("\r")
+
+
+def test_submit_text_refuses_when_another_process_is_in_the_foreground(mocker):
+    terminal = mocker.Mock()
+    terminal.get_foreground_pid.return_value = 456
+    timeout_add = mocker.patch("guake.terminal.GLib.timeout_add")
+
+    assert not GuakeTerminal.submit_text(terminal, "rm -rf build", 123)
+    assert GuakeTerminal._press_enter(terminal, 123) is False
+
+    terminal.paste_text.assert_not_called()
+    terminal.feed_child.assert_not_called()
+    timeout_add.assert_not_called()
+
+
+def test_get_screen_text_reads_around_the_cursor(mocker):
+    terminal = mocker.Mock()
+    terminal.get_cursor_position.return_value = (4, 100)
+    terminal.get_row_count.return_value = 26
+    terminal.get_column_count.return_value = 80
+    terminal.get_text_range_format.return_value = ("screen", 6)
+
+    assert GuakeTerminal.get_screen_text(terminal) == "screen"
+    terminal.get_text_range_format.assert_called_once_with(
+        guake.terminal.Vte.Format.TEXT, 75, 0, 126, 80
+    )
+
+
 def test_ctrl_backspace_sends_backward_word_delete():
     terminal = FakeTerminal()
     event = make_key_event(Gdk.KEY_BackSpace, Gdk.ModifierType.CONTROL_MASK)

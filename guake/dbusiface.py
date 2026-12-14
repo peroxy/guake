@@ -19,6 +19,7 @@ Boston, MA 02110-1301 USA
 """
 
 import logging
+import uuid
 
 import dbus
 import dbus.glib
@@ -215,3 +216,23 @@ class DbusManager(dbus.service.Object):
     @dbus.service.method(DBUS_NAME, in_signature="s", out_signature="i")
     def get_index_from_uuid(self, tab_uuid):
         return self.guake.get_index_from_uuid(tab_uuid)
+
+    @dbus.service.method(DBUS_NAME, out_signature="a(sis)")
+    def list_terminals(self):
+        """List every terminal as (uuid, foreground pid, window title)"""
+        return [
+            (str(t.uuid), t.get_foreground_pid(), t.get_window_title() or "")
+            for t in self.guake.notebook_manager.iter_terminals()
+        ]
+
+    @dbus.service.method(DBUS_NAME, in_signature="s", out_signature="s")
+    def get_text_by_uuid(self, terminal_uuid):
+        """Return the last screen of text in the terminal"""
+        terminal = self.guake.notebook_manager.get_terminal_by_uuid(uuid.UUID(terminal_uuid))
+        return terminal.get_screen_text() if terminal else ""
+
+    @dbus.service.method(DBUS_NAME, in_signature="sis", out_signature="b")
+    def submit_text_by_uuid(self, terminal_uuid, foreground_pid, text):
+        """Paste the text into the terminal and press Enter if `foreground_pid' is still running"""
+        terminal = self.guake.notebook_manager.get_terminal_by_uuid(uuid.UUID(terminal_uuid))
+        return terminal is not None and terminal.submit_text(text, foreground_pid)

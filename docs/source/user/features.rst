@@ -114,6 +114,11 @@ DBus commands
 
 The major features of guake are available on DBus.
 
+``list_terminals`` returns the UUID, foreground process ID and window title of every terminal.
+``get_text_by_uuid`` returns the last screen of text in a terminal. ``submit_text_by_uuid`` pastes
+text into a terminal and presses Enter. It does nothing unless the given process ID is still in
+the foreground.
+
 Tab UUID
 ========
 
