@@ -128,6 +128,15 @@ def test_submit_text_refuses_when_another_process_is_in_the_foreground(mocker):
     timeout_add.assert_not_called()
 
 
+@pytest.mark.parametrize("foreground_pid, sent", [(123, True), (456, False)])
+def test_send_keys_only_reaches_the_expected_process(mocker, foreground_pid, sent):
+    terminal = mocker.Mock()
+    terminal.get_foreground_pid.return_value = foreground_pid
+
+    assert GuakeTerminal.send_keys(terminal, "\x1b[A", 123) is sent
+    assert terminal.feed_child.call_args_list == ([mocker.call("\x1b[A")] if sent else [])
+
+
 def test_get_screen_text_reads_around_the_cursor(mocker):
     terminal = mocker.Mock()
     terminal.get_cursor_position.return_value = (4, 100)

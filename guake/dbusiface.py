@@ -236,3 +236,9 @@ class DbusManager(dbus.service.Object):
         """Paste the text into the terminal and press Enter if `foreground_pid' is still running"""
         terminal = self.guake.notebook_manager.get_terminal_by_uuid(uuid.UUID(terminal_uuid))
         return terminal is not None and terminal.submit_text(text, foreground_pid)
+
+    @dbus.service.method(DBUS_NAME, in_signature="sis", out_signature="b")
+    def send_keys_by_uuid(self, terminal_uuid, foreground_pid, keys):
+        """Send raw key input such as an arrow sequence if `foreground_pid' is still running"""
+        terminal = self.guake.notebook_manager.get_terminal_by_uuid(uuid.UUID(terminal_uuid))
+        return terminal is not None and terminal.send_keys(keys, foreground_pid)

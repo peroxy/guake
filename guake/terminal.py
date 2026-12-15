@@ -297,6 +297,13 @@ class GuakeTerminal(Vte.Terminal):
         GLib.timeout_add(SUBMIT_DELAY_MS, self._press_enter, foreground_pid)
         return True
 
+    def send_keys(self, keys, foreground_pid):
+        """Send raw key input, only while `foreground_pid' owns the terminal."""
+        if self.get_foreground_pid() != foreground_pid:
+            return False
+        self.feed_child(keys)
+        return True
+
     def _press_enter(self, foreground_pid):
         if self.get_foreground_pid() == foreground_pid:
             self.feed_child("\r")
