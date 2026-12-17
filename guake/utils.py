@@ -200,6 +200,9 @@ class FullscreenManager:
         return getattr(self.window, self.FULLSCREEN_ATTR, False)
 
     def set_window_state(self, window_state):
+        was_fullscreen = bool(
+            self.window_state is not None and self.window_state & Gdk.WindowState.FULLSCREEN
+        )
         self.window_state = window_state
         setattr(
             self.window,
@@ -210,6 +213,10 @@ class FullscreenManager:
         if not window_state & Gdk.WindowState.WITHDRAWN:
             if self.is_fullscreen():
                 self.toggle_fullscreen_hide_tabbar()
+            elif was_fullscreen:
+                # Resize only now that the window manager left fullscreen: it restores its
+                # saved size, which is bogus if Guake was hidden and shown while fullscreen
+                RectCalculator.set_final_window_rect(self.settings, self.window)
             elif window_state & Gdk.WindowState.FOCUSED and self.guake.hidden:
                 self.unfullscreen()
 

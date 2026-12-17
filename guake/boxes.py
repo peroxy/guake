@@ -618,6 +618,41 @@ class DualTerminalBox(Gtk.Paned, TerminalHolder):
         else:
             self.set_orientation(orientation=Gtk.Orientation.VERTICAL)
 
+        self.split_ratio = None
+        self.split_size = None
+        self.split_position = None
+
+    def do_size_allocate(self, allocation):
+        Gtk.Paned.do_size_allocate(self, allocation)
+
+        min_position = self.get_property("min-position")
+        max_position = self.get_property("max-position")
+        if max_position <= min_position:
+            # Too small to fit both panes, so the clamped position says nothing about the split
+            self.split_size = None
+            return
+
+        if self.get_orientation() == Gtk.Orientation.HORIZONTAL:
+            size = allocation.width
+        else:
+            size = allocation.height
+        position = self.get_position()
+        if self.split_ratio is None or (
+            size == self.split_size and position != self.split_position
+        ):
+            # The divider was moved by the user or a split
+            self.split_ratio = position / size
+        elif size != self.split_size:
+            # GtkPaned scales the last position, which is wrong once it was clamped
+            # while the window was tiny, e.g. when leaving fullscreen
+            restored = min(max(round(self.split_ratio * size), min_position), max_position)
+            if restored != position:
+                self.set_position(restored)
+                Gtk.Paned.do_size_allocate(self, allocation)
+                position = self.get_position()
+        self.split_size = size
+        self.split_position = position
+
     def set_child_first(self, terminal_holder):
         if isinstance(terminal_holder, TerminalHolder):
             self.pack1(terminal_holder, True, False)

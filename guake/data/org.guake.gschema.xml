@@ -127,7 +127,7 @@
             <description>When true, the tab bar is visible.</description>
         </key>
 		<key name="fullscreen-hide-tabbar" type="b">
-		  <default>true</default>
+		  <default>false</default>
 		  <summary>Hide tab bar when fullscreen</summary>
 		  <description>When true, the tab bar will hide when is in fullscreen</description>
 		</key>

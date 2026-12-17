@@ -149,6 +149,22 @@ def test_split_panes_do_not_shrink_below_minimum_size():
     assert min(pane_sizes(panes)) >= 20
 
 
+def test_split_keeps_proportions_after_window_collapses():
+    root, (left, right), panes = make_quad_split()
+    allocate(root, 1000, 1000)
+    root.set_position(300)
+    left.set_position(700)
+    right.set_position(200)
+    allocate(root, 1000, 1000)
+    before = pane_sizes(panes)
+
+    allocate(root, 1, 1)
+    allocate(root, 216, 83)
+    allocate(root, 1000, 1000)
+
+    assert pane_sizes(panes) == pytest.approx(before, abs=2)
+
+
 def test_swap_keeps_split_packing():
     _root, (left, right), panes = make_quad_split()
 
